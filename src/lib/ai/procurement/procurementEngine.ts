@@ -1,5 +1,6 @@
 import { generateMasterQuoteReport } from "./masterQuoteReport";
 import { generateTransactionalQuoteReport } from "./transactionalQuoteReport";
+import type { LLMRuntimeConfig } from "../llmProvider";
 import { runProcurementAgent } from "./procurementAgent";
 
 function normalize(value: any = ""): string {
@@ -60,8 +61,10 @@ function isMasterQuote(
 
 export async function runProcurementAnalysis(
   quotes: any[],
-  selectedQuote?: any
+  selectedQuote: any | undefined,
+  llmConfig: LLMRuntimeConfig
 ) {
+
   const safeQuotes =
     Array.isArray(quotes)
       ? quotes
@@ -322,10 +325,11 @@ export async function runProcurementAnalysis(
   let aiAnalysis = null;
 
   try {
-    aiAnalysis =
-      await runProcurementAgent(
-        procurementEvidence
-      );
+   aiAnalysis =
+  await runProcurementAgent(
+    procurementEvidence,
+    llmConfig
+  );
   } catch (error) {
     console.error(
       "Procurement AI Agent Error:",

@@ -5,6 +5,7 @@ import { buildContext } from "./contextBuilder";
 import { formatAnswer } from "./answerFormatter";
 import { understandQuestion } from "./nlu";
 import { formatVendorComparison } from "./vendorComparisonFormatter";
+import type { LLMRuntimeConfig } from "./llmProvider";
 
 import { runProcurementAnalysis } from "./procurement/procurementEngine";
 
@@ -390,7 +391,8 @@ const asksQuantity =
 
 export async function runAgent(
   userMessage: string,
-  history: ChatMessage[]
+  history: ChatMessage[],
+  llmConfig: LLMRuntimeConfig
 ) {
 
   try {
@@ -403,19 +405,20 @@ export async function runAgent(
       rewriteQuery(userMessage);
 
     const nlu =
-      await understandQuestion(
-        userMessage
-      );
+  await understandQuestion(
+    userMessage,
+    llmConfig
+  );
 
     // ==========================================================
     // 2. CREATE EXECUTION PLAN
     // ==========================================================
 
-    const plan =
-      await createPlan(
-        rewrittenQuery,
-        nlu
-      );
+const plan = await createPlan(
+  rewrittenQuery,
+  nlu,
+  llmConfig
+);
 
     console.log(
       "=============================="
@@ -698,12 +701,12 @@ if (
         "===================================="
       );
 
-      databaseData.procurement =
-        await runProcurementAnalysis(
-          databaseData.quotes,
-          selectedQuote
-        );
-
+databaseData.procurement =
+  await runProcurementAnalysis(
+    databaseData.quotes,
+    selectedQuote,
+    llmConfig
+  );
       console.log(
         "===================================="
       );
@@ -1007,12 +1010,13 @@ if (databaseData.intent === "SHOW_ALL_VENDORS") {
       databaseData.quoteLines?.length
     ) {
 
-      const reasoningResult =
-        await runReasoner(
-          userMessage,
-          databaseData,
-          plan
-        );
+     const reasoningResult =
+  await runReasoner(
+    userMessage,
+    databaseData,
+    plan,
+    llmConfig
+  );
 
       return reasoningResult.answer;
     }
@@ -1070,13 +1074,9 @@ if (databaseData.intent === "SHOW_ALL_VENDORS") {
       databaseString
     );
 
-const client =
-  getLLMClient();
-
-const model =
-  getLLMModel("default");
-
-logLLMProvider("default");
+const client = getLLMClient(llmConfig);
+const model = getLLMModel(llmConfig);
+logLLMProvider(llmConfig);
 
     const completion =
       await client.chat.completions.create({

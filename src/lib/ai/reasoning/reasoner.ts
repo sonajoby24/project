@@ -1,4 +1,6 @@
 
+import type { LLMRuntimeConfig } from "../llmProvider";
+
 import { ReasoningResult } from "../types/reasoning";
 
 import {
@@ -10,7 +12,8 @@ import {
 export async function runReasoner(
   question: string,
   evidence: any,
-  plan: any
+  plan: any,
+  llmConfig: LLMRuntimeConfig
 ): Promise<ReasoningResult> {
 
   // ============================================================
@@ -336,13 +339,11 @@ export async function runReasoner(
   );
 
 
-  const client =
-  getLLMClient();
+const client = getLLMClient(llmConfig);
 
-const model =
-  getLLMModel("default");
+const model = getLLMModel(llmConfig);
 
-logLLMProvider("default");
+logLLMProvider(llmConfig);
 
 
   const completion =

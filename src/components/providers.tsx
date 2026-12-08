@@ -7,6 +7,7 @@ import { EventsProvider } from '@/context/events-context';
 import { OrderProvider } from '@/context/order-context';
 import { QuoteProvider } from '@/context/quote-context';
 import { NotificationProvider } from '@/context/notification-context';
+import { AuthGuard } from '@/components/auth-guard';
 import type { ReactNode } from 'react';
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -17,7 +18,9 @@ export function Providers({ children }: { children: ReactNode }) {
           <EventsProvider>
             <NotificationProvider>
                 <QuoteProvider>
-                {children}
+               <AuthGuard>
+                  {children}
+                </AuthGuard>
                 </QuoteProvider>
             </NotificationProvider>
           </EventsProvider>

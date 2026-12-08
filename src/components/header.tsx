@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+
 import {
   Store,
   Wrench,
@@ -11,7 +12,8 @@ import {
   Package,
   Home,
   FileText,
-  FileArchive
+  FileArchive,
+  Bot,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -88,6 +90,15 @@ export function Header() {
                     <span className="hidden md:inline">Audit Log</span>
                   </Link>
                 </Button>
+
+                {/* AI Model Settings */}
+                <Button variant="ghost" asChild>
+                  <Link href="/llm-settings" className="flex items-center gap-1">
+                    <Bot className="h-5 w-5" />
+                    <span className="hidden md:inline">AI Settings</span>
+                  </Link>
+                </Button>
+
 
                 {/* Quote Button */}
                 <Button

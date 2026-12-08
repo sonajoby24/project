@@ -23,7 +23,7 @@ const adminAuth = admin.auth();
 
 /**
  * Verify Firebase ID token from the request.
- * Rejects unauthenticated users and users with unverified emails.
+ * Requires verified email and SMS MFA.
  */
 async function verifyAuthToken(request: Request) {
   const authorization = request.headers.get("authorization");
@@ -41,22 +41,49 @@ async function verifyAuthToken(request: Request) {
   try {
     const decodedToken = await adminAuth.verifyIdToken(token);
 
-   if (decodedToken.email_verified !== true) {
-  return null;
-}
+    if (decodedToken.email_verified !== true) {
+      return null;
+    }
 
-// Require SMS Multi-Factor Authentication
-if (decodedToken.firebase?.sign_in_second_factor !== 'phone') {
-  return null;
-}
+    // Require SMS Multi-Factor Authentication
+    if (decodedToken.firebase?.sign_in_second_factor !== "phone") {
+      return null;
+    }
 
-if (decodedToken.mfaEnrolled !== true) {
-  return null;
-}
+    if (decodedToken.mfaEnrolled !== true) {
+      return null;
+    }
 
-return decodedToken;
+    return decodedToken;
   } catch (error) {
     console.error("Firebase token verification failed:", error);
+    return null;
+  }
+}
+
+/**
+ * Verify that the authenticated user has the admin role in Firestore.
+ */
+async function verifyAdminToken(request: Request) {
+  const decodedToken = await verifyAuthToken(request);
+
+  if (!decodedToken) {
+    return null;
+  }
+
+  try {
+    const userDoc = await adminDb
+      .collection("users")
+      .doc(decodedToken.uid)
+      .get();
+
+    if (!userDoc.exists || userDoc.data()?.role !== "admin") {
+      return null;
+    }
+
+    return decodedToken;
+  } catch (error) {
+    console.error("Admin verification failed:", error);
     return null;
   }
 }
@@ -66,12 +93,12 @@ async function setMfaEnrolledClaim(uid: string) {
 
   const hasPhoneFactor =
     userRecord.multiFactor?.enrolledFactors.some(
-      (factor) => factor.factorId === 'phone'
+      (factor) => factor.factorId === "phone"
     ) ?? false;
 
   if (!userRecord.emailVerified || !hasPhoneFactor) {
     throw new Error(
-      'Verified email and enrolled SMS factor are required.'
+      "Verified email and enrolled SMS factor are required."
     );
   }
 
@@ -82,9 +109,11 @@ async function setMfaEnrolledClaim(uid: string) {
     mfaEnrolled: true,
   });
 }
+
 export {
   adminDb,
   adminAuth,
   verifyAuthToken,
+  verifyAdminToken,
   setMfaEnrolledClaim,
 };

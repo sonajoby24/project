@@ -5,20 +5,20 @@ import {
 } from "../llmProvider";
 
 import { RetrievalPlan } from "../types/planner";
+import type { LLMRuntimeConfig } from "../llmProvider";
 import { PLANNER_PROMPT } from "../llmPrompts/plannerPrompt";
 
 export async function createPlan(
   userQuestion: string,
-  nlu: any
+  nlu: any,
+  llmConfig: LLMRuntimeConfig
 ): Promise<RetrievalPlan> {
 
- const client =
-  getLLMClient();
+const client = getLLMClient(llmConfig);
 
-const model =
-  getLLMModel("default");
+const model = getLLMModel(llmConfig);
 
-logLLMProvider("default");
+logLLMProvider(llmConfig);
 
 const completion =
   await client.chat.completions.create({

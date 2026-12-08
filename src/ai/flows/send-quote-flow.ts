@@ -1,123 +1,134 @@
-'use server';
-/**
- * @fileOverview A flow for generating a customer-facing quote email.
- *
- * - sendQuote - Generates an email to send a quote to a customer.
- * - QuoteInput - The input type for the flow.
- * - QuoteOutput - The return type for the flow.
- */
 
-import { ai } from '@/ai/genkit';
+'use server';
+
 import { z } from 'zod';
 import type { Quote } from '@/context/quote-context';
-
-const QuoteInputSchema = z.object({
-  quoteId: z.string(),
-  items: z.array(z.object({
-    id: z.string(),
-    name: z.string(),
-    price: z.number(),
-    quantity: z.number(),
-    brand: z.string(),
-    category: z.string(),
-    colour: z.string().optional(),
-    partName: z.string().optional(),
-    productId: z.string(),
-  })),
-  status: z.enum(['Draft', 'InProgress', 'Final']),
-  type: z.enum(['Master', 'Transaction']),
-  approvalStatus: z.enum(['Draft', 'SentForApproval', 'Approved']),
-  indicativePricing: z.object({
-    additionalCost: z.number(),
-  }).optional(),
-  discount: z.number().optional(),
-  tax: z.number().optional(), // Represents GST %
-});
+import { resolveActiveLLMConfig } from '@/lib/ai/llmConfig';
+import {
+  getLLMClient,
+  getLLMModel,
+} from '@/lib/ai/llmProvider';
 
 const QuoteOutputSchema = z.object({
-  emailSubject: z.string().describe('The subject line for the quote email.'),
-  emailBody: z.string().describe('The HTML body content for the quote email.'),
+  emailSubject: z.string(),
+  emailBody: z.string(),
 });
+
 export type QuoteOutput = z.infer<typeof QuoteOutputSchema>;
 
-
 export async function sendQuote(input: Quote): Promise<QuoteOutput> {
-  const itemsTotal = input.items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  const indicativeTotal = Object.values(input.indicativePricing || {}).reduce((acc, val) => acc + (Number(val) || 0), 0);
+  // Calculate quote totals
+  const itemsTotal = input.items.reduce(
+    (acc, item) => acc + item.price * item.quantity,
+    0
+  );
+
+  const indicativeTotal = Object.values(
+    input.indicativePricing || {}
+  ).reduce(
+    (acc, val) => acc + (Number(val) || 0),
+    0
+  );
+
   const subTotal = itemsTotal + indicativeTotal;
-  const discountValue = subTotal * ((input.discount || 0) / 100);
+
+  const discountValue =
+    subTotal * ((input.discount || 0) / 100);
+
   const totalAfterDiscount = subTotal - discountValue;
-  const taxAmount = totalAfterDiscount * ((input.tax || 0) / 100);
+
+  const taxAmount =
+    totalAfterDiscount * ((input.tax || 0) / 100);
+
   const grandTotal = totalAfterDiscount + taxAmount;
 
-  const flowInput = { ...input, subTotal, grandTotal, taxAmount, totalAfterDiscount, discountValue };
-  return sendQuoteFlow(flowInput);
-}
+  // Resolve globally selected LLM
+  const llmConfig = await resolveActiveLLMConfig();
+  const client = getLLMClient(llmConfig);
+  const model = getLLMModel(llmConfig);
 
-const promptInputSchema = QuoteInputSchema.extend({ 
-    subTotal: z.number(), 
-    grandTotal: z.number(),
-    taxAmount: z.number(),
-    totalAfterDiscount: z.number(),
-    discountValue: z.number(),
-});
+  console.log('Quote Email LLM Provider:', llmConfig.provider);
+  console.log('Quote Email LLM Model:', llmConfig.model);
 
-const prompt = ai.definePrompt({
-  name: 'sendQuotePrompt',
-  input: { schema: promptInputSchema },
-  output: { schema: QuoteOutputSchema },
-  prompt: `You are an expert sales assistant for an e-commerce store called Catalogix.
-  
-  You are tasked with generating a professional and friendly email to a customer with their requested quote.
+  const quoteDetails = {
+    quoteId: input.quoteId,
+    status: input.status,
+    type: input.type,
+    approvalStatus: input.approvalStatus,
+    items: input.items,
+    indicativePricing: input.indicativePricing || {},
+    discount: input.discount || 0,
+    tax: input.tax || 0,
+    subTotal,
+    discountValue,
+    totalAfterDiscount,
+    taxAmount,
+    grandTotal,
+  };
 
-  The quote details are as follows:
-  - Quote Number: {{{quoteId}}}
-  - Quote Status: {{{status}}}
-  - Quote Type: {{{type}}}
-  - Approval Status: {{{approvalStatus}}}
+  const completion = await client.chat.completions.create({
+    model,
+    temperature: 0.3,
+    max_tokens: 2500,
+    response_format: {
+      type: 'json_object',
+    },
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are an expert sales assistant for Catalogix. Generate professional customer-facing quote emails. Return valid JSON containing exactly emailSubject and emailBody. The emailBody must contain HTML.',
+      },
+      {
+        role: 'user',
+        content: `Generate a professional and friendly quote email using these details:
 
-  The items in the quote are:
-  {{#each items}}
-  - {{quantity}} x {{name}} ({{brand}}) - ₹{{price}} each
-  {{/each}}
+${JSON.stringify(quoteDetails, null, 2)}
 
-  {{#if indicativePricing.additionalCost}}
-  Additional Costs:
-  - Additional Cost: ₹{{indicativePricing.additionalCost}}
-  {{/if}}
+Requirements:
 
-  The subtotal for the items and additional costs is: ₹{{subTotal}}
-  
-  {{#if discount}}
-  - Discount ({{discount}}%): -₹{{discountValue}}
-  {{/if}}
+1. Email subject:
+   Your Quote from Catalogix (${input.quoteId})
 
-  - Total After Discount: ₹{{totalAfterDiscount}}
+2. Start the email by thanking the customer for their interest.
 
-  {{#if tax}}
-  - GST ({{tax}}%): +₹{{taxAmount}}
-  {{/if}}
+3. Present the quote items in a clear HTML table.
+   Include item name, brand, quantity, and unit price.
 
-  The final Grand Total for the quote is: ₹{{grandTotal}}
+4. Clearly show:
+   - Subtotal
+   - Additional costs, if any
+   - Discount, if applicable
+   - GST, if applicable
+   - Total after discount
+   - Final grand total
 
-  Generate the content for the email.
-  - The subject line should be "Your Quote from Catalogix ({{{quoteId}}})".
-  - The body should be a polite HTML message. Start by thanking the customer for their interest.
-  - Present the items, additional costs, discount, GST, and grand total in a clear, easy-to-read format. A table would be ideal.
-  - Clearly state the final grand total.
-  - Mention the quote's status and type.
-  - End with a friendly closing, letting them know you are available for any questions.
-  `,
-});
+5. Mention the quote status, quote type, and approval status.
 
-const sendQuoteFlow = ai.defineFlow(
-  {
-    name: 'sendQuoteFlow',
-    inputSchema: promptInputSchema,
-    outputSchema: QuoteOutputSchema,
-  },
-  async (input) => {
-    const { output } = await prompt(input);
-    return output!;
+6. Clearly highlight the final grand total.
+
+7. End with a friendly closing and invite the customer to contact Catalogix if they have questions.
+
+8. Format the email body using clean, professional HTML.
+
+Use Indian Rupees (₹) for monetary values.
+
+Return JSON with these two fields:
+{
+  "emailSubject": "Your Quote from Catalogix (${input.quoteId})",
+  "emailBody": "<html email content>"
+}`,
+      },
+    ],
+  });
+
+  const content = completion.choices[0]?.message?.content;
+
+  if (!content) {
+    throw new Error('The LLM returned an empty quote email.');
   }
-);
+
+  const parsedOutput = JSON.parse(content);
+
+  return QuoteOutputSchema.parse(parsedOutput);
+}

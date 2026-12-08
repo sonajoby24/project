@@ -22,7 +22,7 @@ import { auth, db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import { doc, getDoc } from 'firebase/firestore';
 
-const ADMIN_EMAIL = 'sonajoby530@gmail.com';
+
 
 interface AuthContextType {
   user: User | null;
@@ -155,10 +155,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, [activateUser]);
 
-  const isAdmin = useMemo(
-    () => user?.email === ADMIN_EMAIL,
-    [user]
-  );
+const isAdmin = useMemo(
+  () => Boolean(user && mfaEnrolled && userRole === 'admin'),
+  [user, mfaEnrolled, userRole]
+);
 
   const isAppUser = useMemo(
     () => Boolean(user && mfaEnrolled),

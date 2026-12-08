@@ -3,17 +3,17 @@
 import { useAuth } from '@/context/auth-context';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Loader2, Wrench, Package, FileArchive, ShieldCheck } from 'lucide-react';
+import { Loader2, Wrench, Package, FileArchive, ShieldCheck, Bot } from 'lucide-react';
 import { SidebarProvider, Sidebar, SidebarTrigger, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+
 
 export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { user, isAppUser, loading } = useAuth();
+ const { user, isAppUser, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [isClient, setIsClient] = useState(false);
@@ -22,17 +22,17 @@ export default function AdminLayout({
     setIsClient(true);
   }, []);
 
-  useEffect(() => {
-    if (!loading) {
-      if (!user) {
-        router.push('/login');
-      } else if (!isAppUser) {
-        router.push('/');
-      }
+ useEffect(() => {
+  if (!loading) {
+    if (!user) {
+      router.push('/login');
+    } else if (!isAppUser) {
+      router.push('/');
     }
-  }, [user, isAppUser, loading, router]);
+  }
+}, [user, isAppUser, loading, router]);
 
-  if (!isClient || loading || !user || !isAppUser) {
+ if (!isClient || loading || !user || !isAppUser) {
     return (
       <div className="flex items-center justify-center h-screen">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -49,9 +49,7 @@ export default function AdminLayout({
           <SidebarHeader>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold font-headline">Admin Panel</h2>
-              <SidebarTrigger asChild>
-                <Button variant="ghost" size="icon" />
-              </SidebarTrigger>
+<SidebarTrigger />
             </div>
           </SidebarHeader>
 
@@ -87,6 +85,13 @@ export default function AdminLayout({
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            <SidebarMenuItem>
+  <SidebarMenuButton asChild isActive={isActive('/admin/llm-settings')}>
+    <Link href="/admin/llm-settings">
+      <Bot /> <span>LLM Settings</span>
+    </Link>
+  </SidebarMenuButton>
+</SidebarMenuItem>
           </SidebarMenu>
         </SidebarContent>
       </Sidebar>

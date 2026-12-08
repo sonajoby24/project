@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 
 import { runAgent } from '@/lib/ai/agent';
 
+import { resolveActiveLLMConfig } from "@/lib/ai/llmConfig";
+
 import { verifyAuthToken } from '@/lib/firebase-admin';
 
 export async function POST(req: Request) {
@@ -35,10 +37,14 @@ export async function POST(req: Request) {
   );
 }
 
-    const response = await runAgent(
-      message,
-      history || []
-    );
+
+const llmConfig = await resolveActiveLLMConfig();
+
+const response = await runAgent(
+  message,
+  history || [],
+  llmConfig
+);
 
     return NextResponse.json({
       response,

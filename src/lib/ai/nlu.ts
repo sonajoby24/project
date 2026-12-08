@@ -1,3 +1,5 @@
+import type { LLMRuntimeConfig } from "./llmProvider";
+
 import {
   getLLMClient,
   getLLMModel,
@@ -150,17 +152,15 @@ function normalizeComparisonResult(
 }
 
 export async function understandQuestion(
-  question: string
+  question: string,
+  llmConfig: LLMRuntimeConfig
 ): Promise<NLUResult> {
   try {
 
-    const client =
-  getLLMClient();
+  const client = getLLMClient(llmConfig);
+const model = getLLMModel(llmConfig);
 
-const model =
-  getLLMModel("default");
-
-logLLMProvider("default");
+logLLMProvider(llmConfig);
   
     const completion = await client.chat.completions.create({
      model,

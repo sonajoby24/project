@@ -1,71 +1,88 @@
 
 'use server';
-/**
- * @fileOverview A flow for generating order-related notifications.
- *
- * - generateOrderConfirmation - Generates a notification for a customer when their order is confirmed.
- * - OrderConfirmationInput - The input type for the flow.
- * - OrderConfirmationOutput - The return type for the flow.
- */
 
-import { ai } from '@/ai/genkit';
 import { z } from 'zod';
+import { resolveActiveLLMConfig } from '@/lib/ai/llmConfig';
+import {
+  getLLMClient,
+  getLLMModel,
+} from '@/lib/ai/llmProvider';
 
 const OrderConfirmationInputSchema = z.object({
-  customerName: z.string().describe('The name of the customer.'),
-  orderId: z.string().describe('The unique identifier for the order.'),
-  total: z.number().describe('The total amount of the order.'),
-  items: z.array(z.object({
-    name: z.string(),
-    quantity: z.number(),
-  })).describe('A list of items in the order.')
+  customerName: z.string(),
+  orderId: z.string(),
+  total: z.number(),
+  items: z.array(
+    z.object({
+      name: z.string(),
+      quantity: z.number(),
+    })
+  ),
 });
-export type OrderConfirmationInput = z.infer<typeof OrderConfirmationInputSchema>;
+
+export type OrderConfirmationInput = z.infer<
+  typeof OrderConfirmationInputSchema
+>;
 
 const OrderConfirmationOutputSchema = z.object({
-  emailSubject: z.string().describe('The subject line for the confirmation email.'),
-  emailBody: z.string().describe('The HTML body content for the confirmation email.'),
-  smsBody: z.string().describe('The short text message body for the SMS notification.'),
-});
-export type OrderConfirmationOutput = z.infer<typeof OrderConfirmationOutputSchema>;
-
-
-export async function generateOrderConfirmation(input: OrderConfirmationInput): Promise<OrderConfirmationOutput> {
-  return orderConfirmationFlow(input);
-}
-
-
-const prompt = ai.definePrompt({
-  name: 'orderConfirmationPrompt',
-  input: { schema: OrderConfirmationInputSchema },
-  output: { schema: OrderConfirmationOutputSchema },
-  prompt: `You are an expert in customer communication for an e-commerce store called Catalogix.
-  
-  A customer named {{{customerName}}} has just had their order confirmed. The order ID is {{{orderId}}}.
-  The total amount was ₹{{total}}.
-
-  The items in the order are:
-  {{#each items}}
-  - {{quantity}} x {{name}}
-  {{/each}}
-
-  Generate a friendly and professional confirmation message for the customer. Create content for both an email and an SMS.
-
-  - For the email, the subject line should be "Your Catalogix Order #{{{orderId}}} is Confirmed!". The body should be a friendly HTML message that thanks the customer, confirms the order details, and lets them know that their items will be shipped soon.
-  - For the SMS, create a short, concise text message. It should confirm the order and mention the order ID. For example: "Hi {{{customerName}}}, your Catalogix order #{{{orderId}}} is confirmed! We'll notify you when it ships. Thank you for your purchase."
-  
-  Keep the tone positive and reassuring for both.
-  `,
+  emailSubject: z.string(),
+  emailBody: z.string(),
+  smsBody: z.string(),
 });
 
-const orderConfirmationFlow = ai.defineFlow(
-  {
-    name: 'orderConfirmationFlow',
-    inputSchema: OrderConfirmationInputSchema,
-    outputSchema: OrderConfirmationOutputSchema,
-  },
-  async (input) => {
-    const { output } = await prompt(input);
-    return output!;
+export type OrderConfirmationOutput = z.infer<
+  typeof OrderConfirmationOutputSchema
+>;
+
+export async function generateOrderConfirmation(
+  input: OrderConfirmationInput
+): Promise<OrderConfirmationOutput> {
+  const llmConfig = await resolveActiveLLMConfig();
+  const client = getLLMClient(llmConfig);
+  const model = getLLMModel(llmConfig);
+
+  const completion = await client.chat.completions.create({
+    model,
+    temperature: 0.3,
+    max_tokens: 1500,
+    response_format: {
+      type: 'json_object',
+    },
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are an expert customer communication assistant for Catalogix. Return valid JSON with emailSubject, emailBody, and smsBody fields. The emailBody must contain HTML.',
+      },
+      {
+        role: 'user',
+        content: `Generate a friendly and professional order confirmation.
+
+Customer: ${input.customerName}
+Order ID: ${input.orderId}
+Total: ₹${input.total}
+
+Items:
+${input.items
+  .map((item) => `- ${item.quantity} x ${item.name}`)
+  .join('\n')}
+
+Requirements:
+- Email subject: Your Catalogix Order #${input.orderId} is Confirmed!
+- Email body: Friendly HTML thanking the customer, confirming order details, and explaining that items will be shipped soon.
+- SMS: A short confirmation mentioning the order ID.
+- Keep both messages positive and reassuring.`,
+      },
+    ],
+  });
+
+  const content = completion.choices[0]?.message?.content;
+
+  if (!content) {
+    throw new Error('The LLM returned an empty order confirmation.');
   }
-);
+
+  const parsedOutput = JSON.parse(content);
+
+  return OrderConfirmationOutputSchema.parse(parsedOutput);
+}

@@ -1,3 +1,4 @@
+import type { LLMRuntimeConfig } from "../llmProvider";
 
 import {
   getLLMClient,
@@ -51,7 +52,8 @@ export interface ProcurementAIResult {
    ============================================================ */
 
 export async function runProcurementAgent(
-  procurementEvidence: any
+  procurementEvidence: any,
+  llmConfig: LLMRuntimeConfig
 ): Promise<ProcurementAIResult> {
 
   console.log("====================================");
@@ -312,15 +314,9 @@ Generate productRecommendations only for products present in the supplied eviden
   "🚀 SENDING PROCUREMENT EVIDENCE TO LLM"
 );
 
-console.log(
-  "LLM Provider:",
-  process.env.LLM_PROVIDER || "gemini"
-);
+console.log("LLM Provider:", llmConfig.provider);
 
-console.log(
-  "LLM Model:",
-  getLLMModel("procurement")
-);
+console.log("LLM Model:", llmConfig.model);
 
   console.log(
     "Evidence size:",
@@ -335,13 +331,11 @@ console.log(
 
   try {
 
-    const client =
-  getLLMClient();
+const client = getLLMClient(llmConfig);
 
-const model =
-  getLLMModel("procurement");
+const model = getLLMModel(llmConfig);
 
-logLLMProvider("procurement");
+logLLMProvider(llmConfig);
 
 let response: any = null;
 
@@ -355,7 +349,7 @@ for (
   try {
 
     console.log(
-      `🚀 Gemini procurement request attempt ${attempt}/${MAX_RETRIES}`
+      `🚀LLM procurement request attempt ${attempt}/${MAX_RETRIES}`
     );
 
     response =
@@ -402,7 +396,7 @@ for (
       error?.response?.status;
 
     console.error(
-      `❌ Gemini request failed on attempt ${attempt}/${MAX_RETRIES}`
+      `❌LLM request failed on attempt ${attempt}/${MAX_RETRIES}`
     );
 
     console.error(
@@ -427,7 +421,7 @@ for (
       1000 * Math.pow(2, attempt - 1);
 
     console.log(
-      `⏳ Gemini returned 503. Retrying in ${delay}ms...`
+      `⏳LLM returned 503. Retrying in ${delay}ms...`
     );
 
     await new Promise(
@@ -458,7 +452,7 @@ for (
     );
 
     console.log(
-      "✅ GEMINI RESPONSE RECEIVED"
+      "✅ LLM RESPONSE RECEIVED"
     );
 
     console.log(
@@ -546,7 +540,7 @@ throw new Error(
       );
 
       console.log(
-        "✅ GEMINI PROCUREMENT JSON PARSED SUCCESSFULLY"
+        "✅ LLM PROCUREMENT JSON PARSED SUCCESSFULLY"
       );
 
       console.log(

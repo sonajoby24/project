@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { adminDb, verifyAuthToken } from "@/lib/firebase-admin";
 
+import { resolveActiveLLMConfig } from "@/lib/ai/llmConfig";
 import {
   generateMasterQuoteReport,
 } from "@/lib/ai/procurement/masterQuoteReport";
@@ -804,7 +805,7 @@ const data = normalizeQuoteForReport(rawData);
       );
 
       console.log(
-        "STARTING GEMINI PROCUREMENT ANALYSIS"
+       "STARTING LLM PROCUREMENT ANALYSIS"
       );
 
       console.log(
@@ -817,10 +818,13 @@ const data = normalizeQuoteForReport(rawData);
        * Procurement Agent.
        */
 
-      aiAnalysis =
-        await runProcurementAgent(
-          procurement
-        );
+const llmConfig = await resolveActiveLLMConfig();
+
+aiAnalysis =
+  await runProcurementAgent(
+    procurement,
+    llmConfig
+  );
 
 
       console.log(
