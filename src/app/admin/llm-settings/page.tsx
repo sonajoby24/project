@@ -123,15 +123,33 @@ for (const [provider, savedValue] of Object.entries(
   };
 }
 
-      setConfigs(loadedConfigs);
+setConfigs(loadedConfigs);
 
-     if (
-  data.default?.provider &&
-  loadedConfigs[data.default.provider]
+const availableProviders = Object.entries(loadedConfigs)
+  .filter(([, config]) => config.enabled && config.models.length > 0);
+
+const savedProvider = data.default?.provider;
+const savedModel = data.default?.model;
+
+if (
+  savedProvider &&
+  loadedConfigs[savedProvider]?.enabled &&
+  loadedConfigs[savedProvider]?.models.includes(savedModel)
 ) {
-        setDefaultProvider(data.default.provider);
-        setDefaultModel(data.default.model || '');
-      }
+  setDefaultProvider(savedProvider);
+  setDefaultModel(savedModel);
+} else if (availableProviders.length > 0) {
+  const [firstProvider, firstConfig] = availableProviders[0];
+  setDefaultProvider(firstProvider);
+  setDefaultModel(
+    firstConfig.models.includes(firstConfig.defaultModel)
+      ? firstConfig.defaultModel
+      : firstConfig.models[0]
+  );
+} else {
+  setDefaultProvider('');
+  setDefaultModel('');
+}
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to load settings.'
@@ -593,28 +611,28 @@ body: JSON.stringify({
           <div className="space-y-2">
             <label className="text-sm font-medium">Provider</label>
             <select
-              value={defaultProvider}
-              onChange={(e) => {
-                const provider = e.target.value as Provider;
-                setDefaultProvider(provider);
-                setDefaultModel(configs[provider].defaultModel);
-              }}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-            {Object.keys(configs)
-  .filter((provider) => configs[provider]?.enabled)
-  .map((provider) => (
-    <option key={provider} value={provider}>
-      {provider === 'openrouter'
-        ? 'OpenRouter'
-        : provider === 'openai'
-          ? 'OpenAI'
-          : provider === 'gemini'
-            ? 'Google Gemini'
-            : provider}
-    </option>
-  ))}
-            </select>
+  value={defaultProvider}
+  onChange={(e) => {
+    const provider = e.target.value;
+    setDefaultProvider(provider);
+    setDefaultModel(configs[provider]?.defaultModel || '');
+  }}
+  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+>
+  {Object.entries(configs)
+    .filter(([, config]) => config.enabled && config.models.length > 0)
+    .map(([provider]) => (
+      <option key={provider} value={provider}>
+        {provider === 'openrouter'
+          ? 'OpenRouter'
+          : provider === 'openai'
+            ? 'OpenAI'
+            : provider === 'gemini'
+              ? 'Google Gemini'
+              : provider}
+      </option>
+    ))}
+</select>
           </div>
 
           <div className="space-y-2">
