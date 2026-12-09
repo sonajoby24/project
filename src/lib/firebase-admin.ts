@@ -25,16 +25,19 @@ const adminAuth = admin.auth();
  * Verify Firebase ID token from the request.
  * Requires verified email and SMS MFA.
  */
+
 async function verifyAuthToken(request: Request) {
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
+    console.error("AUTH CHECK FAILED: Missing Bearer token");
     return null;
   }
 
   const token = authorization.slice(7).trim();
 
   if (!token) {
+    console.error("AUTH CHECK FAILED: Empty token");
     return null;
   }
 
@@ -42,18 +45,21 @@ async function verifyAuthToken(request: Request) {
     const decodedToken = await adminAuth.verifyIdToken(token);
 
     if (decodedToken.email_verified !== true) {
+      console.error("AUTH CHECK FAILED: Email not verified");
       return null;
     }
 
-    // Require SMS Multi-Factor Authentication
     if (decodedToken.firebase?.sign_in_second_factor !== "phone") {
+      console.error("AUTH CHECK FAILED: SMS second factor missing");
       return null;
     }
 
     if (decodedToken.mfaEnrolled !== true) {
+      console.error("AUTH CHECK FAILED: MFA enrollment claim missing");
       return null;
     }
 
+    console.log("AUTH CHECK PASSED:", decodedToken.uid);
     return decodedToken;
   } catch (error) {
     console.error("Firebase token verification failed:", error);
@@ -61,9 +67,11 @@ async function verifyAuthToken(request: Request) {
   }
 }
 
+
 /**
  * Verify that the authenticated user has the admin role in Firestore.
  */
+
 async function verifyAdminToken(request: Request) {
   const decodedToken = await verifyAuthToken(request);
 
@@ -77,16 +85,27 @@ async function verifyAdminToken(request: Request) {
       .doc(decodedToken.uid)
       .get();
 
-    if (!userDoc.exists || userDoc.data()?.role !== "admin") {
+    if (!userDoc.exists) {
+      console.error("ADMIN CHECK FAILED: User document missing");
       return null;
     }
 
+    if (userDoc.data()?.role !== "admin") {
+      console.error(
+        "ADMIN CHECK FAILED: Role is not admin",
+        userDoc.data()?.role
+      );
+      return null;
+    }
+
+    console.log("ADMIN CHECK PASSED:", decodedToken.uid);
     return decodedToken;
   } catch (error) {
     console.error("Admin verification failed:", error);
     return null;
   }
 }
+
 
 async function setMfaEnrolledClaim(uid: string) {
   const userRecord = await adminAuth.getUser(uid);
