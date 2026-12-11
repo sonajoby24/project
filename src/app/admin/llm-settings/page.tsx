@@ -86,7 +86,7 @@ const [newProviderBaseURL, setNewProviderBaseURL] = useState('');
     setError('');
 
     try {
-      const token = await user.getIdToken();
+      const token = await user.getIdToken(true);
 
       const response = await fetch('/api/admin/llm-config', {
         headers: {

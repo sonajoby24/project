@@ -1,20 +1,20 @@
-import { rewriteQuery } from "./queryRewriter";
-import { rankResults } from "./ranker";
+
 import { validateResults } from "./validator";
 import { buildContext } from "./contextBuilder";
 import { formatAnswer } from "./answerFormatter";
-import { understandQuestion } from "./nlu";
+
 import { formatVendorComparison } from "./vendorComparisonFormatter";
 import type { LLMRuntimeConfig } from "./llmProvider";
 
+import { runCatalogixGraph } from "./graph";
+
 import { runProcurementAnalysis } from "./procurement/procurementEngine";
 
-import { createPlan } from "./planner/planner";
 import { runReasoner } from "./reasoning/reasoner";
 
 import { SYSTEM_PROMPT } from "./prompts";
 
-import { retrieveEvidence } from "./retrieval/retrieval";
+
 
 import {
   ChatMessage,
@@ -398,31 +398,38 @@ export async function runAgent(
   try {
 
     // ==========================================================
-    // 1. REWRITE + NLU
+    // 1. RUN LANGGRAPH WORKFLOW
     // ==========================================================
 
-    const rewrittenQuery =
-      rewriteQuery(userMessage);
+    const graphState = await runCatalogixGraph(
+      {
+        userMessage,
+        history,
+      },
+      llmConfig
+    );
 
-    const nlu =
-  await understandQuestion(
-    userMessage,
-    llmConfig
-  );
+    if (
+      !graphState.nlu ||
+      !graphState.plan ||
+      !graphState.rankedData
+    ) {
+      throw new Error(
+        "LangGraph workflow did not return all required results."
+      );
+    }
 
-    // ==========================================================
-    // 2. CREATE EXECUTION PLAN
-    // ==========================================================
+    const rewrittenQuery = graphState.rewrittenQuery;
+    const nlu = graphState.nlu;
+    const plan = graphState.plan;
 
-const plan = await createPlan(
-  rewrittenQuery,
-  nlu,
-  llmConfig
-);
+    let databaseData: any = graphState.rankedData;
 
     console.log(
       "=============================="
     );
+
+    console.log("LANGGRAPH EXECUTION COMPLETED");
 
     console.log("NLU:");
     console.log(nlu);
@@ -430,28 +437,13 @@ const plan = await createPlan(
     console.log("PLAN:");
     console.log(plan);
 
+    console.log("RETRIEVED AND RANKED DATA:");
+    console.log(databaseData);
+
     console.log(
       "=============================="
     );
 
-    // ==========================================================
-    // 3. RETRIEVE FIREBASE EVIDENCE
-    // ==========================================================
-
-    let databaseData: any =
-      await retrieveEvidence(
-        rewrittenQuery,
-        plan
-      );
-
-    // ==========================================================
-    // 4. RANK RESULTS
-    // ==========================================================
-
-    databaseData =
-      rankResults(
-        databaseData
-      );
   // ==========================================================
 // DIRECT QUOTE DETAILS RESPONSE
 // ==========================================================
