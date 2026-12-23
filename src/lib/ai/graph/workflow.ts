@@ -13,10 +13,11 @@ import { createCatalogixNodes } from "./nodes";
 export function createCatalogixWorkflow(
   llmConfig: LLMRuntimeConfig
 ): any {
-  const nodes: ReturnType<typeof createCatalogixNodes> =
-    createCatalogixNodes(llmConfig);
+  const nodes = createCatalogixNodes(llmConfig);
 
   return new StateGraph(CatalogixAgentState)
+
+    // Existing six nodes
     .addNode("rewriteQuery", nodes.rewriteQueryNode)
     .addNode("understandQuestion", nodes.understandQuestionNode)
     .addNode("createPlan", nodes.createPlanNode)
@@ -24,13 +25,45 @@ export function createCatalogixWorkflow(
     .addNode("rankResults", nodes.rankResultsNode)
     .addNode("validateEvidence", nodes.validateEvidenceNode)
 
+    // New processing nodes
+    .addNode("routeRequest", nodes.routeRequestNode)
+    .addNode("selectQuote", nodes.selectQuoteNode)
+    .addNode("procurementAnalysis", nodes.procurementAnalysisNode)
+    .addNode("generateResponse", nodes.generateResponseNode)
+
+    // Initial workflow
     .addEdge(START, "rewriteQuery")
     .addEdge("rewriteQuery", "understandQuestion")
     .addEdge("understandQuestion", "createPlan")
     .addEdge("createPlan", "retrieveEvidence")
     .addEdge("retrieveEvidence", "rankResults")
     .addEdge("rankResults", "validateEvidence")
-    .addEdge("validateEvidence", END)
+
+    // Route after evidence validation
+    .addEdge("validateEvidence", "routeRequest")
+
+    // Choose the next processing stage
+    .addConditionalEdges(
+      "routeRequest",
+      (state) => {
+        if (state.route === "PROCUREMENT_ANALYSIS") {
+          return "selectQuote";
+        }
+
+        return "generateResponse";
+      },
+      {
+        selectQuote: "selectQuote",
+        generateResponse: "generateResponse",
+      }
+    )
+
+    // Procurement workflow
+    .addEdge("selectQuote", "procurementAnalysis")
+    .addEdge("procurementAnalysis", "generateResponse")
+
+    // Finish
+    .addEdge("generateResponse", END)
 
     .compile();
 }
